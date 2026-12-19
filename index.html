@@ -33,7 +33,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .hand{text-align:right}.hand span{display:block;font-size:13px;color:var(--mute)}
 .hand strong{font-size:26px;white-space:nowrap}
 #sync{font-size:13px;color:var(--mute)}#sync.warn{color:var(--red)}
-.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:14px 0}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:14px 0}
 .tabs button{min-height:44px;border:1px solid var(--rule);background:var(--card);border-radius:10px;font-weight:600;cursor:pointer}
 .tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 </style>
@@ -45,6 +45,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 <nav class="tabs" role="tablist">
   <button role="tab" data-tab="cash" aria-selected="true">Cash</button>
   <button role="tab" data-tab="work" aria-selected="false">Work</button>
+  <button role="tab" data-tab="study" aria-selected="false">Study</button>
   <button role="tab" data-tab="out" aria-selected="false">Export</button>
 </nav>
 
@@ -98,6 +99,25 @@ textarea{min-height:64px;resize:vertical}
     <div id="weditbar" style="display:none;margin-top:10px;font-size:14px;color:var(--blue)">Editing an entry · <button type="button" class="ghost" id="w-cancel">Cancel</button></div>
   </form>
   <div id="w-list"></div>
+</section>
+
+<section id="t-study" hidden>
+  <form id="sf" class="card" autocomplete="off">
+    <label for="sf-q">Questions done</label>
+    <input id="sf-q" class="big" inputmode="numeric" placeholder="0">
+    <label for="sf-m">Minutes studied</label>
+    <input id="sf-m" inputmode="numeric" placeholder="0">
+    <label for="sf-s">Hours slept</label>
+    <input id="sf-s" inputmode="decimal" placeholder="0">
+    <p class="note">One entry per day — saving again for the same date updates it.</p>
+    <div class="row"><div><label for="sf-date">Date</label><input id="sf-date" type="date"></div><button class="go" type="submit">Save</button></div>
+    <div id="seditbar" style="display:none;margin-top:10px;font-size:14px;color:var(--blue)">Editing a day · <button type="button" class="ghost" id="sf-cancel">Cancel</button></div>
+  </form>
+  <div class="card">
+    <h2>Last 7 days</h2>
+    <div class="stats" id="s-summary"></div>
+  </div>
+  <div id="s-list"></div>
 </section>
 
 <style>
@@ -179,7 +199,7 @@ function put(id,data){docs.set(id,data);outbox[id]={del:false,at:Date.now()};sav
 function del(id){docs.delete(id);outbox[id]={del:true,at:Date.now()};saveLocal();renderAll();flush()}
 const hhmm=ts=>{const d=new Date(ts);return pad(d.getHours())+':'+pad(d.getMinutes())};
 function category(e){if(e.kind==='cash')return CAT[e.owner]||'Personal';if(e.kind==='in')return e.src==='atm'?'Transfer':(CAT[e.owner]||'Personal');return''}
-function rowFor(id,e){const w=e.kind==='work';return{id,date:e.date,time:hhmm(e.ts),kind:e.kind,amount:e.amount??'',what:w?'':(e.what||''),owner:OWN[e.owner]||'',category:category(e),src:e.src||'',gap:e.gap?'yes':'',wtype:w?(T[e.wtype]||T.other).n:'',summary:w?wline(e):'',json:JSON.stringify({...e,id}),updated:new Date().toISOString()}}
+function rowFor(id,e){const w=e.kind==='work';return{id,date:e.date,time:hhmm(e.ts),kind:e.kind,amount:e.amount??'',what:w?'':(e.what||''),owner:OWN[e.owner]||'',category:category(e),src:e.src||'',gap:e.gap?'yes':'',wtype:w?(T[e.wtype]||T.other).n:'',summary:w?wline(e):(e.kind==='study'?sline(e):''),json:JSON.stringify({...e,id}),updated:new Date().toISOString()}}
 async function flush(manual){
   if(flushing)return;
   if(!cfg.url||!cfg.key){syncLabel();return}
@@ -241,7 +261,7 @@ function resetCash(){editC=null;$('#c-amt').value='';$('#c-what').value='';setPi
 $('#c-cancel').onclick=resetCash;
 
 function ledger(){
-  const arr=all().filter(e=>e.kind!=='work').sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.ts-b.ts);
+  const arr=all().filter(e=>e.kind!=='work'&&e.kind!=='study').sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.ts-b.ts);
   let base=null,flow=0;
   for(const e of arr){if(e.kind==='close'){base=e.amount;flow=0}else if(base!==null)flow+=e.kind==='in'?e.amount:-e.amount}
   return base===null?null:base+flow;
@@ -268,7 +288,7 @@ function renderCash(){
   const exp=ledger();$('#hand').textContent=exp===null?'—':rs(exp);
   const last=all().filter(e=>e.kind==='close').sort((a,b)=>b.ts-a.ts)[0];
   $('#close-info').textContent=last?'Last close: '+nice(last.date)+', '+rs(last.amount)+'. Count your wallet tonight.':'Count the cash in your wallet and enter it. The first count sets your starting point.';
-  const items=all().filter(e=>e.kind!=='work');
+  const items=all().filter(e=>e.kind!=='work'&&e.kind!=='study');
   $('#c-list').innerHTML=dayList(items,e=>{
     if(e.kind==='close')return'<div class="ent close"><div class="w">Day close<small>Wallet count</small></div><div class="a">'+esc(rs(e.amount))+'</div><button class="del" data-del="'+esc(e.id)+'" aria-label="Delete">×</button></div>';
     const sub=[OWN[e.owner]||'',e.kind==='in'?(e.src==='atm'?'from ATM':'cash received'):''].filter(Boolean).join(' · ');
@@ -306,6 +326,40 @@ function renderWork(){
   $('#w-list').innerHTML=dayList(items,e=>'<div class="ent" data-edit="'+esc(e.id)+'"><div class="w"><b>'+esc((T[e.wtype]||T.other).n)+'</b><small>'+esc(wline(e))+'</small></div><div></div><button class="del" data-del="'+esc(e.id)+'" aria-label="Delete">×</button></div>',l=>l.length+(l.length>1?' entries':' entry'),'No work entries yet. Pick a type above and answer what applies.');
 }
 
+// ---------- study ----------
+let editS=null;
+$('#sf-date').value=today();
+const sKey=d=>'study-'+d;
+const sNum=v=>{const n=num(v);return isFinite(n)&&n>0?n:0};
+const sline=e=>(+e.questions||0)+' Q · '+(+e.minutes||0)+' min'+(e.slept!==''&&e.slept!=null?' · '+e.slept+'h sleep':'');
+$('#sf').addEventListener('submit',e=>{
+  e.preventDefault();
+  const q=Math.round(sNum($('#sf-q').value)),m=Math.round(sNum($('#sf-m').value));
+  const sv=$('#sf-s').value.trim(),slept=sv===''?'':sNum(sv);
+  if(!q&&!m&&slept===''){toast('Enter questions, minutes or sleep',null);return}
+  const date=$('#sf-date').value||today(),id=sKey(date),prev=docs.get(id);
+  put(id,{kind:'study',questions:q,minutes:m,slept,date,ts:prev?.ts||Date.now()});
+  if(editS&&editS!==id)del(editS);
+  toast(prev||editS?'Updated · '+nice(date):'Saved · '+nice(date),null);resetStudy();
+});
+function resetStudy(){editS=null;$('#sf-q').value='';$('#sf-m').value='';$('#sf-s').value='';$('#sf-date').value=today();$('#seditbar').style.display='none'}
+$('#sf-cancel').onclick=resetStudy;
+function renderStudy(){
+  const items=all().filter(e=>e.kind==='study'),map={};for(const e of items)map[e.date]=e;
+  const days=[];for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);days.push(ymd(d))}
+  const win=days.map(d=>map[d]).filter(Boolean);
+  const totQ=win.reduce((a,e)=>a+(+e.questions||0),0),totM=win.reduce((a,e)=>a+(+e.minutes||0),0);
+  const sleeps=win.map(e=>e.slept).filter(v=>v!==''&&v!=null&&isFinite(+v)).map(Number);
+  const avgS=sleeps.length?sleeps.reduce((a,b)=>a+b,0)/sleeps.length:null;
+  const zero=days.filter(d=>{const e=map[d];return!e||((+e.questions||0)===0&&(+e.minutes||0)===0)}).length;
+  const active=d=>{const e=map[d];return e&&((+e.questions||0)>0||(+e.minutes||0)>0)};
+  let streak=0,c=new Date();if(!active(ymd(c)))c.setDate(c.getDate()-1);while(active(ymd(c))){streak++;c.setDate(c.getDate()-1)}
+  const h=x=>(Math.round(x*10)/10)+'h';
+  const st=[[totQ,'questions'],[h(totM/60),'studied'],[avgS==null?'—':h(avgS),'avg sleep'],[streak,'day streak'],[zero,'zero days']];
+  $('#s-summary').innerHTML=st.map(([v,l])=>'<div><b>'+esc(v)+'</b><span>'+esc(l)+'</span></div>').join('');
+  $('#s-list').innerHTML=dayList(items,e=>'<div class="ent" data-edit="'+esc(e.id)+'"><div class="w"><b>'+esc((+e.questions||0)+' questions')+'</b><small>'+esc((+e.minutes||0)+' min studied'+(e.slept!==''&&e.slept!=null?' · '+e.slept+'h slept':''))+'</small></div><div></div><button class="del" data-del="'+esc(e.id)+'" aria-label="Delete">×</button></div>',l=>{const e=l[0];return(+e.questions||0)+' Q · '+(+e.minutes||0)+' min'},'No study entries yet. Log today\u2019s questions, minutes and sleep above.');
+}
+
 // ---------- list actions: edit / delete with undo ----------
 document.addEventListener('click',e=>{
   const d=e.target.closest('[data-del]');
@@ -313,6 +367,7 @@ document.addEventListener('click',e=>{
   const ed=e.target.closest('[data-edit]');if(!ed)return;
   const x=all().find(y=>y.id===ed.dataset.edit);if(!x)return;
   if(x.kind==='work'){editW=x.id;setPick($('#w-type'),x.wtype);drawFields(x.wtype,x.f||{});$('#w-date').value=x.date;$('#weditbar').style.display='block';scrollTo({top:0,behavior:'smooth'})}
+  else if(x.kind==='study'){editS=x.id;$('#sf-q').value=x.questions??'';$('#sf-m').value=x.minutes??'';$('#sf-s').value=x.slept??'';$('#sf-date').value=x.date;$('#seditbar').style.display='block';scrollTo({top:0,behavior:'smooth'})}
   else{editC=x.id;setPick($('#c-kind'),x.kind);$('#c-srcbox').hidden=x.kind!=='in';setPick($('#c-owner'),x.owner||'self');setPick($('#c-src'),x.src||'atm');$('#c-amt').value=x.amount;$('#c-what').value=x.what||'';$('#c-date').value=x.date;$('#editbar').style.display='block';scrollTo({top:0,behavior:'smooth'})}
 });
 
@@ -345,11 +400,11 @@ document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{awai
 // ---------- tabs, toast, render ----------
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x===b));
-  for(const t of['cash','work','out'])$('#t-'+t).hidden=t!==b.dataset.tab;
+  for(const t of['cash','work','study','out'])$('#t-'+t).hidden=t!==b.dataset.tab;
   try{localStorage.setItem('fl_tab',b.dataset.tab)}catch(e){}
 });
 let tt;function toast(m,undo){$('#toast-t').textContent=m;const u=$('#toast-u');u.style.display=undo?'':'none';u.onclick=()=>{undo&&undo();$('#toast').style.display='none'};$('#toast').style.display='flex';clearTimeout(tt);tt=setTimeout(()=>$('#toast').style.display='none',undo?6000:2200)}
-function renderAll(){$('#today').textContent=nice(today());renderCash();renderWork();renderOut();closePreview();syncLabel()}
+function renderAll(){$('#today').textContent=nice(today());renderCash();renderWork();renderStudy();renderOut();closePreview();syncLabel()}
 try{const t=localStorage.getItem('fl_tab');if(t)document.querySelector('[data-tab="'+t+'"]')?.click()}catch(e){}
 renderAll();
 }

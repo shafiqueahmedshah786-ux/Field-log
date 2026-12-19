@@ -1,5 +1,5 @@
 // Field log service worker: keeps the app usable with no signal.
-const CACHE = 'fieldlog-v1';
+const CACHE = 'fieldlog-v2';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
