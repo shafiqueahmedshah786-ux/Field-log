@@ -238,7 +238,19 @@ $('#s-restore').onclick=async()=>{
 };
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 addEventListener('online',()=>flush());setInterval(()=>flush(),60000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){
+  // Reload once when a freshly installed service worker takes control, so the
+  // installed app shows the new version without the user clearing anything.
+  let swReloaded=false;const swHadController=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swReloaded||!swHadController)return;swReloaded=true;location.reload()});
+  navigator.serviceWorker.register('sw.js').then(reg=>{
+    const check=()=>{try{reg.update()}catch(e){}};
+    check();                                   // on launch
+    setInterval(check,30*60*1000);             // periodically while open
+    addEventListener('online',check);          // when signal returns
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check()}); // back to foreground
+  }).catch(()=>{});
+}
 
 // ---------- chips ----------
 function chips(box,on){box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;for(const x of box.children)x.setAttribute('aria-pressed',x===b);on&&on(b.dataset.v)})}
