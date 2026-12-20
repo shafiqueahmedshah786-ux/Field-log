@@ -101,14 +101,25 @@ textarea{min-height:64px;resize:vertical}
   <div id="w-list"></div>
 </section>
 
+<style>
+.sit{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) 40px;gap:6px;align-items:center;margin-top:8px}
+.sit span{color:var(--mute);font-size:14px;text-align:center}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.calc{font-size:14px;color:var(--blue);margin:6px 0 0;min-height:1.2em}
+</style>
 <section id="t-study" hidden>
   <form id="sf" class="card" autocomplete="off">
     <label for="sf-q">Questions done</label>
     <input id="sf-q" class="big" inputmode="numeric" placeholder="0">
-    <label for="sf-m">Minutes studied</label>
+    <label>When you studied</label>
+    <div id="sf-sits"></div>
+    <button type="button" class="ghost" id="sf-add" style="margin-top:8px">+ Add sitting</button>
+    <p class="calc" id="sf-sitcalc"></p>
+    <label for="sf-m">Minutes studied (use only if you didn't note times)</label>
     <input id="sf-m" inputmode="numeric" placeholder="0">
-    <label for="sf-s">Hours slept</label>
-    <input id="sf-s" inputmode="decimal" placeholder="0">
+    <label>Sleep</label>
+    <div class="two"><div><label for="sf-bed" style="margin-top:0">Bedtime</label><input id="sf-bed" type="time"></div><div><label for="sf-wake" style="margin-top:0">Wake time</label><input id="sf-wake" type="time"></div></div>
+    <p class="calc" id="sf-sleepcalc"></p>
     <p class="note">One entry per day — saving again for the same date updates it.</p>
     <div class="row"><div><label for="sf-date">Date</label><input id="sf-date" type="date"></div><button class="go" type="submit">Save</button></div>
     <div id="seditbar" style="display:none;margin-top:10px;font-size:14px;color:var(--blue)">Editing a day · <button type="button" class="ghost" id="sf-cancel">Cancel</button></div>
@@ -339,37 +350,66 @@ function renderWork(){
 }
 
 // ---------- study ----------
-let editS=null;
+let editS=null,sits=[];
 $('#sf-date').value=today();
 const sKey=d=>'study-'+d;
 const sNum=v=>{const n=num(v);return isFinite(n)&&n>0?n:0};
-const sline=e=>(+e.questions||0)+' Q · '+(+e.minutes||0)+' min'+(e.slept!==''&&e.slept!=null?' · '+e.slept+'h sleep':'');
+const t2m=t=>{const m=/^(\d{1,2}):(\d{2})$/.exec(t||'');return m?(+m[1])*60+(+m[2]):null};
+const durM=(s,e)=>{const a=t2m(s),b=t2m(e);return a==null||b==null?0:(b-a+1440)%1440};
+const sitMin=arr=>(arr||[]).reduce((a,x)=>a+durM(x.s,x.e),0);
+const h1=x=>(Math.round(x*10)/10)+'h';
+// derived values that work for both old entries (minutes + slept) and new ones (sittings + bed/wake)
+const studyMin=e=>e.sittings&&e.sittings.length?sitMin(e.sittings):(+e.minutes||0);
+const studyHrs=e=>e.bed&&e.wake?durM(e.bed,e.wake)/60:(e.slept!==''&&e.slept!=null&&isFinite(+e.slept)?+e.slept:null);
+const sline=e=>{const hh=studyHrs(e);return(+e.questions||0)+' Q · '+studyMin(e)+' min'+(hh!=null?' · '+h1(hh)+' sleep':'')};
+// sittings editor
+function renderSits(){
+  $('#sf-sits').innerHTML=sits.map((x,i)=>'<div class="sit"><input type="time" class="sit-s" data-i="'+i+'" value="'+esc(x.s||'')+'"><span>to</span><input type="time" class="sit-e" data-i="'+i+'" value="'+esc(x.e||'')+'"><button type="button" class="del" data-sitdel="'+i+'" aria-label="Remove sitting">×</button></div>').join('');
+  sitCalc();
+}
+function readSits(){for(const el of $('#sf-sits').querySelectorAll('.sit-s,.sit-e')){const i=+el.dataset.i;if(sits[i])sits[i][el.classList.contains('sit-s')?'s':'e']=el.value}}
+function sitCalc(){const has=sits.some(x=>t2m(x.s)!=null&&t2m(x.e)!=null);$('#sf-sitcalc').textContent=has?'Studied '+sitMin(sits)+' min from '+sits.filter(x=>t2m(x.s)!=null&&t2m(x.e)!=null).length+' sitting(s)':'';$('#sf-m').disabled=has;$('#sf-m').style.opacity=has?.5:1}
+function sleepCalc(){const b=$('#sf-bed').value,w=$('#sf-wake').value;$('#sf-sleepcalc').textContent=t2m(b)!=null&&t2m(w)!=null?'Slept '+h1(durM(b,w)/60):''}
+$('#sf-add').onclick=()=>{readSits();sits.push({s:'',e:''});renderSits()};
+$('#sf-sits').addEventListener('input',()=>{readSits();sitCalc()});
+$('#sf-sits').addEventListener('click',e=>{const b=e.target.closest('[data-sitdel]');if(!b)return;readSits();sits.splice(+b.dataset.sitdel,1);renderSits()});
+$('#sf-bed').addEventListener('input',sleepCalc);$('#sf-wake').addEventListener('input',sleepCalc);
+renderSits();
 $('#sf').addEventListener('submit',e=>{
-  e.preventDefault();
-  const q=Math.round(sNum($('#sf-q').value)),m=Math.round(sNum($('#sf-m').value));
-  const sv=$('#sf-s').value.trim(),slept=sv===''?'':sNum(sv);
-  if(!q&&!m&&slept===''){toast('Enter questions, minutes or sleep',null);return}
+  e.preventDefault();readSits();
+  const clean=sits.filter(x=>t2m(x.s)!=null&&t2m(x.e)!=null).map(x=>({s:x.s,e:x.e}));
+  const q=Math.round(sNum($('#sf-q').value)),manual=Math.round(sNum($('#sf-m').value));
+  const bed=$('#sf-bed').value||'',wake=$('#sf-wake').value||'',hasSleep=t2m(bed)!=null&&t2m(wake)!=null;
   const date=$('#sf-date').value||today(),id=sKey(date),prev=docs.get(id);
-  put(id,{kind:'study',questions:q,minutes:m,slept,date,ts:prev?.ts||Date.now()});
+  if(!q&&!clean.length&&!manual&&!hasSleep){toast('Enter questions, study times or sleep',null);return}
+  const slept=hasSleep?Math.round(durM(bed,wake)/6)/10:(prev&&prev.slept!==''&&prev.slept!=null?prev.slept:'');
+  const d={kind:'study',questions:q,minutes:clean.length?sitMin(clean):manual,slept,date,ts:prev?.ts||Date.now()};
+  if(clean.length)d.sittings=clean;
+  if(bed)d.bed=bed;if(wake)d.wake=wake;
+  put(id,d);
   if(editS&&editS!==id)del(editS);
   toast(prev||editS?'Updated · '+nice(date):'Saved · '+nice(date),null);resetStudy();
 });
-function resetStudy(){editS=null;$('#sf-q').value='';$('#sf-m').value='';$('#sf-s').value='';$('#sf-date').value=today();$('#seditbar').style.display='none'}
+function resetStudy(){editS=null;sits=[];$('#sf-q').value='';$('#sf-m').value='';$('#sf-m').disabled=false;$('#sf-m').style.opacity=1;$('#sf-bed').value='';$('#sf-wake').value='';$('#sf-date').value=today();$('#sf-sleepcalc').textContent='';renderSits();$('#seditbar').style.display='none'}
 $('#sf-cancel').onclick=resetStudy;
 function renderStudy(){
   const items=all().filter(e=>e.kind==='study'),map={};for(const e of items)map[e.date]=e;
   const days=[];for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);days.push(ymd(d))}
   const win=days.map(d=>map[d]).filter(Boolean);
-  const totQ=win.reduce((a,e)=>a+(+e.questions||0),0),totM=win.reduce((a,e)=>a+(+e.minutes||0),0);
-  const sleeps=win.map(e=>e.slept).filter(v=>v!==''&&v!=null&&isFinite(+v)).map(Number);
+  const totQ=win.reduce((a,e)=>a+(+e.questions||0),0),totM=win.reduce((a,e)=>a+studyMin(e),0);
+  const sleeps=win.map(studyHrs).filter(v=>v!=null);
   const avgS=sleeps.length?sleeps.reduce((a,b)=>a+b,0)/sleeps.length:null;
-  const zero=days.filter(d=>{const e=map[d];return!e||((+e.questions||0)===0&&(+e.minutes||0)===0)}).length;
-  const active=d=>{const e=map[d];return e&&((+e.questions||0)>0||(+e.minutes||0)>0)};
+  const zero=days.filter(d=>{const e=map[d];return!e||((+e.questions||0)===0&&studyMin(e)===0)}).length;
+  const active=d=>{const e=map[d];return e&&((+e.questions||0)>0||studyMin(e)>0)};
   let streak=0,c=new Date();if(!active(ymd(c)))c.setDate(c.getDate()-1);while(active(ymd(c))){streak++;c.setDate(c.getDate()-1)}
-  const h=x=>(Math.round(x*10)/10)+'h';
-  const st=[[totQ,'questions'],[h(totM/60),'studied'],[avgS==null?'—':h(avgS),'avg sleep'],[streak,'day streak'],[zero,'zero days']];
+  const st=[[totQ,'questions'],[h1(totM/60),'studied'],[avgS==null?'—':h1(avgS),'avg sleep'],[streak,'day streak'],[zero,'zero days']];
   $('#s-summary').innerHTML=st.map(([v,l])=>'<div><b>'+esc(v)+'</b><span>'+esc(l)+'</span></div>').join('');
-  $('#s-list').innerHTML=dayList(items,e=>'<div class="ent" data-edit="'+esc(e.id)+'"><div class="w"><b>'+esc((+e.questions||0)+' questions')+'</b><small>'+esc((+e.minutes||0)+' min studied'+(e.slept!==''&&e.slept!=null?' · '+e.slept+'h slept':''))+'</small></div><div></div><button class="del" data-del="'+esc(e.id)+'" aria-label="Delete">×</button></div>',l=>{const e=l[0];return(+e.questions||0)+' Q · '+(+e.minutes||0)+' min'},'No study entries yet. Log today\u2019s questions, minutes and sleep above.');
+  $('#s-list').innerHTML=dayList(items,e=>{
+    const hh=studyHrs(e),sub=[];
+    sub.push(studyMin(e)+' min studied'+(e.sittings&&e.sittings.length?' ('+e.sittings.map(s=>s.s+'\u2013'+s.e).join(', ')+')':''));
+    if(hh!=null)sub.push(h1(hh)+' slept'+(e.bed&&e.wake?' ('+e.bed+'\u2192'+e.wake+')':''));
+    return'<div class="ent" data-edit="'+esc(e.id)+'"><div class="w"><b>'+esc((+e.questions||0)+' questions')+'</b><small>'+esc(sub.join(' · '))+'</small></div><div></div><button class="del" data-del="'+esc(e.id)+'" aria-label="Delete">×</button></div>';
+  },l=>{const e=l[0];return(+e.questions||0)+' Q · '+studyMin(e)+' min'},'No study entries yet. Log today\u2019s questions, study times and sleep above.');
 }
 
 // ---------- list actions: edit / delete with undo ----------
@@ -379,7 +419,7 @@ document.addEventListener('click',e=>{
   const ed=e.target.closest('[data-edit]');if(!ed)return;
   const x=all().find(y=>y.id===ed.dataset.edit);if(!x)return;
   if(x.kind==='work'){editW=x.id;setPick($('#w-type'),x.wtype);drawFields(x.wtype,x.f||{});$('#w-date').value=x.date;$('#weditbar').style.display='block';scrollTo({top:0,behavior:'smooth'})}
-  else if(x.kind==='study'){editS=x.id;$('#sf-q').value=x.questions??'';$('#sf-m').value=x.minutes??'';$('#sf-s').value=x.slept??'';$('#sf-date').value=x.date;$('#seditbar').style.display='block';scrollTo({top:0,behavior:'smooth'})}
+  else if(x.kind==='study'){editS=x.id;sits=(x.sittings||[]).map(s=>({s:s.s,e:s.e}));$('#sf-q').value=x.questions??'';$('#sf-m').value=(x.sittings&&x.sittings.length)?'':(x.minutes??'');$('#sf-bed').value=x.bed||'';$('#sf-wake').value=x.wake||'';$('#sf-date').value=x.date;renderSits();sleepCalc();$('#seditbar').style.display='block';scrollTo({top:0,behavior:'smooth'})}
   else{editC=x.id;setPick($('#c-kind'),x.kind);$('#c-srcbox').hidden=x.kind!=='in';setPick($('#c-owner'),x.owner||'self');setPick($('#c-src'),x.src||'atm');$('#c-amt').value=x.amount;$('#c-what').value=x.what||'';$('#c-date').value=x.date;$('#editbar').style.display='block';scrollTo({top:0,behavior:'smooth'})}
 });
 
