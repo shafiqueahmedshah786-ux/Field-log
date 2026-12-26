@@ -195,7 +195,7 @@ details.card>summary::after{content:'›';margin-left:auto;font-size:22px;transf
     <label for="sf-q">Questions done</label>
     <input id="sf-q" inputmode="numeric" placeholder="0">
     <label>When you studied</label>
-    <div id="sf-sits"></div>
+    <div id="sf-sits"></div><datalist id="sub-list"></datalist>
     <button type="button" class="ghost" id="sf-add" style="margin-top:8px">+ Add sitting</button>
     <p class="calc" id="sf-sitcalc"></p>
     <label for="sf-m">Other minutes, with no times noted</label>
@@ -618,12 +618,15 @@ const gauge=(v,of,l)=>{const f=of?Math.min(1,v/of):0;return'<div><svg viewBox="0
 
 // ---- timer: the start time is stored, so it keeps counting while the app is closed
 let run=LS.get('fl_timer',null),sub=LS.get('fl_sub','');
-const subjects=()=>{const o=[],from=ymd(addD(new Date(),-90));for(const e of all().filter(e=>e.kind==='study'&&e.date>=from).sort((a,b)=>a.date<b.date?1:-1))for(const x of e.sittings||[])if(x.sub&&!o.includes(x.sub))o.push(x.sub);const l=o.slice(0,8);if(sub&&!l.includes(sub))l.push(sub);return l.sort()};
-function renderSubs(){$('#st-sub').innerHTML='<button type="button" data-s="" aria-pressed="'+!sub+'">No subject</button>'+subjects().map(x=>'<button type="button" data-s="'+esc(x)+'" aria-pressed="'+(x===sub)+'">'+esc(x)+'</button>').join('')+'<button type="button" id="st-plus">+ New</button>';for(const b of document.querySelectorAll('#st-len button,#st-sub button'))b.disabled=!!run}
+// Ready-made subjects come first, then any others used in the last 90 days
+const SUBJECTS=['Anatomy','Physiology','Biochemistry','Pathology','Pharmacology','Microbiology','Minors','Mixed'];
+const sameSub=v=>subjects().find(x=>x.toLowerCase()===v.toLowerCase())||v;
+const subjects=()=>{const o=[],from=ymd(addD(new Date(),-90));for(const e of all().filter(e=>e.kind==='study'&&e.date>=from).sort((a,b)=>a.date<b.date?1:-1))for(const x of e.sittings||[])if(x.sub&&!SUBJECTS.includes(x.sub)&&!o.includes(x.sub))o.push(x.sub);const l=o.slice(0,8);if(sub&&!SUBJECTS.includes(sub)&&!l.includes(sub))l.push(sub);return[...SUBJECTS,...l.sort()]};
+function renderSubs(){$('#sub-list').innerHTML=subjects().map(x=>'<option value="'+esc(x)+'">').join('');$('#st-sub').innerHTML='<button type="button" data-s="" aria-pressed="'+!sub+'">No subject</button>'+subjects().map(x=>'<button type="button" data-s="'+esc(x)+'" aria-pressed="'+(x===sub)+'">'+esc(x)+'</button>').join('')+'<button type="button" id="st-plus">+ New</button>';for(const b of document.querySelectorAll('#st-len button,#st-sub button'))b.disabled=!!run}
 chips($('#st-len'));
 const setSub=v=>{sub=v;LS.set('fl_sub',sub);$('#st-newbox').hidden=true;renderSubs()};
 $('#st-sub').onclick=e=>{const b=e.target.closest('button');if(!b||run)return;if(b.id==='st-plus'){$('#st-newbox').hidden=false;$('#st-new').focus()}else setSub(b.dataset.s)};
-const addSub=()=>{const v=$('#st-new').value.trim();if(!v)return;$('#st-new').value='';setSub(subjects().find(x=>x.toLowerCase()===v.toLowerCase())||v)};
+const addSub=()=>{const v=$('#st-new').value.trim();if(!v)return;$('#st-new').value='';setSub(sameSub(v))};
 $('#st-add').onclick=addSub;$('#st-new').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addSub()}};
 const ranMin=()=>Math.max(0,Math.floor((Date.now()-run.t)/60000));
 let actx=null;
@@ -668,10 +671,10 @@ for(const[i,k]of[['#z-bed','bed'],['#z-wake','wake']])$(i).onchange=e=>{const v=
 
 // ---- edit a day by hand. It opens with what is saved for that date.
 function renderSits(){
-  $('#sf-sits').innerHTML=sits.map((x,i)=>'<div class="sit"><input type="time" class="sit-s" aria-label="From" data-i="'+i+'" value="'+esc(x.s||'')+'"><span>to</span><input type="time" class="sit-e" aria-label="To" data-i="'+i+'" value="'+esc(x.e||'')+'"><button type="button" class="del" data-sitdel="'+i+'" aria-label="Remove sitting">×</button></div><input class="sit-sub" data-i="'+i+'" maxlength="30" placeholder="Subject" aria-label="Subject" style="margin-top:6px" value="'+esc(x.sub||'')+'">').join('');
+  $('#sf-sits').innerHTML=sits.map((x,i)=>'<div class="sit"><input type="time" class="sit-s" aria-label="From" data-i="'+i+'" value="'+esc(x.s||'')+'"><span>to</span><input type="time" class="sit-e" aria-label="To" data-i="'+i+'" value="'+esc(x.e||'')+'"><button type="button" class="del" data-sitdel="'+i+'" aria-label="Remove sitting">×</button></div><input class="sit-sub" list="sub-list" data-i="'+i+'" maxlength="30" placeholder="Subject" aria-label="Subject" style="margin-top:6px" value="'+esc(x.sub||'')+'">').join('');
   sitCalc();
 }
-function readSits(){for(const el of $('#sf-sits').querySelectorAll('input')){const x=sits[+el.dataset.i],k=el.className.slice(4);if(!x)continue;const v=el.value.trim();if(k!=='sub'&&v!==(x[k]||''))delete x.m;if(v||k!=='sub')x[k]=v;else delete x.sub}}
+function readSits(){for(const el of $('#sf-sits').querySelectorAll('input')){const x=sits[+el.dataset.i],k=el.className.slice(4);if(!x)continue;const v=el.value.trim();if(k!=='sub'&&v!==(x[k]||''))delete x.m;if(k!=='sub')x[k]=v;else if(v)x.sub=sameSub(v);else delete x.sub}}
 const okSit=x=>t2m(x.s)!=null&&t2m(x.e)!=null;
 function sitCalc(){const l=sits.filter(okSit);$('#sf-sitcalc').textContent=l.length?hm(sitMin(l))+' in '+pl(l.length,'sitting'):''}
 function sleepCalc(){const b=$('#sf-bed').value,w=$('#sf-wake').value;$('#sf-sleepcalc').textContent=t2m(b)!=null&&t2m(w)!=null?'Slept '+h1(durM(b,w)/60):''}
