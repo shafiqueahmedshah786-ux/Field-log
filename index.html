@@ -33,8 +33,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .hand{text-align:right}.hand span{display:block;font-size:13px;color:var(--mute)}
 .hand strong{font-size:26px;white-space:nowrap}
 #sync{font-size:13px;color:var(--mute)}#sync.warn{color:var(--red)}
-.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:14px 0}
-.tabs button{min-height:44px;padding:0 2px;font-size:clamp(12px,3.8vw,16px);border:1px solid var(--rule);background:var(--card);border-radius:10px;font-weight:600;cursor:pointer}
+.tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:14px 0}
+.tabs button{min-height:44px;padding:0 1px;font-size:clamp(11px,3.3vw,16px);letter-spacing:-.01em;border:1px solid var(--rule);background:var(--card);border-radius:10px;font-weight:600;cursor:pointer}
 .tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 </style>
 <div class="wrap">
@@ -46,9 +46,11 @@ button,input,select,textarea{font:inherit;color:inherit}
   <button role="tab" data-tab="cash" aria-selected="true">Cash</button>
   <button role="tab" data-tab="study" aria-selected="false">Study</button>
   <button role="tab" data-tab="gym" aria-selected="false">Workout</button>
+  <button role="tab" data-tab="care" aria-selected="false">Care</button>
   <button role="tab" data-tab="work" aria-selected="false">Work</button>
   <button role="tab" data-tab="out" aria-selected="false">Export</button>
 </nav>
+<button type="button" id="k-nudge" class="k-nudge" hidden></button>
 
 <style>
 .card{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:16px;margin-bottom:14px}
@@ -266,6 +268,47 @@ details.card>summary::after{content:'›';margin-left:auto;font-size:22px;transf
 </section>
 
 <style>
+#t-care{--top:light-dark(#9a4d0e,#7a3c0a);--on:light-dark(#9a4d0e,#f6b36b);--onk:light-dark(#fff,#2b1503)}
+.k-nudge{display:flex;width:100%;align-items:center;gap:10px;text-align:left;margin:-4px 0 14px;padding:10px 14px;min-height:48px;border:1px solid var(--rule);border-left:4px solid light-dark(#9a4d0e,#f6b36b);border-radius:10px;background:var(--card);color:var(--ink);font-size:15px;cursor:pointer}
+.k-nudge b{flex:none}.k-nudge span{flex:1;color:var(--mute);overflow-wrap:anywhere}.k-nudge::after{content:'›';font-size:22px;color:var(--mute)}
+#k-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-top:12px}
+#k-week button{display:grid;justify-items:center;gap:4px;padding:6px 0;border:0;background:none;color:#ffffffd9;border-radius:10px;font-size:13px;cursor:pointer;min-height:44px}
+#k-week button[aria-pressed=true]{background:#ffffff2b;color:#fff}
+#k-week i{width:34px;height:34px;border-radius:50%;padding:3px;font-style:normal;background:conic-gradient(#fff calc(var(--p)*1%),#ffffff3d 0)}
+#k-week i b{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:var(--top);font-weight:600;font-size:14px;color:#fff}
+#k-week .full i b{background:#fff;color:var(--top)}
+.k-g{margin:14px 0 2px;font-size:14px;font-weight:600;color:var(--mute)}.k-g:first-child{margin-top:0}
+.k-item{width:100%;display:flex;align-items:center;gap:12px;padding:10px 0;border:0;border-bottom:1px solid var(--rule);background:none;color:inherit;text-align:left;min-height:54px;cursor:pointer;touch-action:manipulation}
+.k-item strong{flex:1;font-weight:600}.k-item small{color:var(--mute);font-size:13px;white-space:nowrap}
+.k-box{width:30px;height:30px;border-radius:50%;border:2.5px solid var(--on);flex:none;display:grid;place-items:center}
+.k-box svg{width:17px;visibility:hidden;color:var(--onk)}
+.k-item[aria-checked=true] .k-box{background:var(--on)}.k-item[aria-checked=true] .k-box svg{visibility:visible}
+.k-item[aria-checked=true] strong{color:var(--mute);font-weight:500}
+.k-h{display:grid;grid-template-columns:minmax(0,1fr) repeat(7,12px) 40px;gap:5px;align-items:center;padding:9px 0;border-top:1px solid var(--rule);font-size:14px}
+.k-h i{width:12px;height:12px;border-radius:50%;border:2px solid var(--on)}.k-h i.on{background:var(--on)}.k-h i.na{border-color:var(--rule)}
+.k-h b{text-align:right;white-space:nowrap}.k-h span{overflow-wrap:anywhere}
+.k-ed{display:grid;grid-template-columns:minmax(0,1fr) 112px 44px;gap:8px;align-items:center;margin-top:8px}
+.k-ed select,.k-ed input{min-height:44px}
+</style>
+<section id="t-care" hidden>
+  <div class="band">
+    <p id="k-day"></p>
+    <div class="num" id="k-num"></div>
+    <p id="k-sub"></p>
+    <div id="k-week"></div>
+  </div>
+  <div class="card"><div id="k-groups"></div><p class="note" id="k-msg" role="status"></p></div>
+  <div class="card"><div class="hd"><h2>Last 7 days</h2><span>Most skipped first</span></div><div id="k-hist"></div></div>
+  <details class="card" id="k-edit"><summary>Change your routine</summary>
+    <p class="note" style="margin-top:0">Rename, add or remove habits. Each day runs until 5 am, so brushing at 2 am still counts for the night before.</p>
+    <div id="k-rows"></div>
+    <button type="button" class="ghost" id="k-add" style="margin-top:10px">Add a habit</button>
+    <div class="row" style="grid-template-columns:auto auto;justify-content:start"><button type="button" class="go" id="k-save">Save routine</button><button type="button" class="ghost" id="k-undo">Cancel</button></div>
+    <p class="note" id="k-emsg" role="status"></p>
+  </details>
+</section>
+
+<style>
 .day{margin:18px 0 4px;display:flex;justify-content:space-between;font-weight:700;font-size:15px;border-bottom:2px solid var(--ink);padding-bottom:4px}
 .day span{color:var(--mute);font-weight:500;white-space:nowrap}
 .ent{display:grid;grid-template-columns:minmax(0,1fr) auto 40px;gap:8px;align-items:center;padding:9px 0 9px 12px;border-bottom:1px solid var(--rule);border-left:2px solid var(--red);cursor:pointer}
@@ -363,7 +406,7 @@ function putMany(list){for(const[id,data]of list){if(data)docs.set(id,data);else
 function del(id){docs.delete(id);outbox[id]={del:true,at:Date.now()};saveLocal();renderAll();flush()}
 const hhmm=ts=>{const d=new Date(ts);return pad(d.getHours())+':'+pad(d.getMinutes())};
 function category(e){if(e.kind==='cash')return CAT[e.owner]||'Personal';if(e.kind==='in')return e.src==='atm'?'Transfer':(CAT[e.owner]||'Personal');return''}
-function rowFor(id,e){const w=e.kind==='work';return{id,date:e.date,time:hhmm(e.ts),kind:e.kind,amount:e.amount??'',what:w?'':(e.what||''),owner:OWN[e.owner]||'',category:category(e),src:e.src||'',gap:e.gap?'yes':'',wtype:w?(T[e.wtype]||T.other).n:'',summary:w?wline(e):(e.kind==='study'?sline(e):e.kind==='goal'?goalText(e):e.kind==='workout'?gline(e):''),json:JSON.stringify({...e,id}),updated:new Date().toISOString()}}
+function rowFor(id,e){const w=e.kind==='work';return{id,date:e.date,time:hhmm(e.ts),kind:e.kind,amount:e.amount??'',what:w?'':(e.what||''),owner:OWN[e.owner]||'',category:category(e),src:e.src||'',gap:e.gap?'yes':'',wtype:w?(T[e.wtype]||T.other).n:'',summary:w?wline(e):(e.kind==='study'?sline(e):e.kind==='goal'?goalText(e):e.kind==='workout'?gline(e):e.kind==='care'?kline(e):e.kind==='carecfg'?'Routine: '+(e.habits||[]).map(h=>h.n+' ('+(KSLOT[h.s]||'')+')').join(', '):''),json:JSON.stringify({...e,id}),updated:new Date().toISOString()}}
 async function flush(manual){
   if(flushing)return;
   if(!cfg.url||!cfg.key){syncLabel();return}
@@ -950,14 +993,86 @@ function renderOut(){
 $('#o-per').onchange=renderOut;
 document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText($('#'+b.dataset.copy).textContent);toast('Copied',null)}catch(e){toast('Copy blocked — press and hold the text to select it',null)}});
 
+// ---------- self care ----------
+// One entry per day, id care-YYYY-MM-DD, holding {habit id: time ticked}. The routine itself is one entry, care-routine.
+// A care day runs from 5 am to 5 am, because bedtime is often after midnight.
+const KSLOT={am:'Morning',pm:'Night',any:'Any time'};
+const KDEF=[{id:'am-teeth',n:'Brush teeth',s:'am'},{id:'am-face',n:'Wash face',s:'am'},{id:'am-moist',n:'Moisturiser',s:'am'},{id:'am-spf',n:'Sunscreen',s:'am'},{id:'pm-teeth',n:'Brush teeth',s:'pm'},{id:'pm-face',n:'Wash face',s:'pm'},{id:'pm-cream',n:'Night moisturiser',s:'pm'}];
+const kKey=k=>'care-'+k;
+const kToday=()=>ymd(new Date(Date.now()-5*3600e3));
+const kHabits=()=>{const h=docs.get('care-routine')?.habits;return Array.isArray(h)&&h.length?h:KDEF};
+const kDone=k=>{const d=docs.get(kKey(k))?.done;return d&&typeof d==='object'?d:{}};
+const kCount=k=>{const d=kDone(k);return kHabits().filter(h=>d[h.id]).length};
+const kline=e=>{const h=kHabits(),d=e.done||{},x=h.filter(i=>d[i.id]),m=h.filter(i=>!d[i.id]);return x.length+' of '+h.length+(m.length?' · missed: '+m.map(i=>i.n+(i.s==='any'?'':' ('+KSLOT[i.s].toLowerCase()+')')).join(', '):' · all done')};
+const kFirst=()=>all().filter(e=>e.kind==='care').map(e=>e.date).sort()[0]||null;
+let kSel=null,kDraft=null;
+const tick='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l5 5 9-12"/></svg>';
+function kToggle(k,id){
+  const d={...kDone(k)};if(d[id])delete d[id];else d[id]=hhmm(Date.now());
+  if(Object.keys(d).length)put(kKey(k),{kind:'care',done:d,date:k,ts:docs.get(kKey(k))?.ts||Date.now()});else del(kKey(k));
+}
+function kStreak(){
+  const n=kHabits().length;let d=pd(kToday()),c=0;
+  if(kCount(ymd(d))<n)d=addD(d,-1);
+  while(kCount(ymd(d))>=n&&c<400){c++;d=addD(d,-1)}
+  return c;
+}
+function renderCare(){
+  const t=kToday(),cur=kSel||t,h=kHabits(),d=kDone(cur),n=h.length,x=h.filter(i=>d[i.id]).length,st=kStreak();
+  $('#k-day').textContent=cur===t?'Today':gfmt(pd(cur),{weekday:'long',day:'numeric',month:'long'});
+  $('#k-num').textContent=x+' of '+n+' done';
+  $('#k-sub').textContent=st?'Everything done '+pl(st,'day')+' in a row.':cur===t&&!x?'Tick each one as you do it.':'';
+  $('#k-week').innerHTML=[6,5,4,3,2,1,0].map(i=>{const k=ymd(addD(pd(t),-i)),c=kCount(k),p=n?Math.round(c/n*100):0,dt=pd(k);
+    return'<button type="button" data-k="'+k+'" aria-pressed="'+(k===cur)+'" class="'+(p===100?'full':'')+'" aria-label="'+esc(gfmt(dt,{weekday:'long',day:'numeric',month:'long'})+', '+c+' of '+n+' done')+'"><span>'+esc(gfmt(dt,{weekday:'short'}))+'</span><i style="--p:'+p+'"><b>'+dt.getDate()+'</b></i></button>'}).join('');
+  $('#k-groups').innerHTML=Object.keys(KSLOT).map(s=>{const l=h.filter(i=>i.s===s);if(!l.length)return'';
+    return'<p class="k-g">'+KSLOT[s]+'</p>'+l.map(i=>'<button type="button" class="k-item" role="checkbox" aria-checked="'+!!d[i.id]+'" data-h="'+esc(i.id)+'"><span class="k-box">'+tick+'</span><strong>'+esc(i.n)+'</strong><small>'+(d[i.id]?esc(d[i.id]):'')+'</small></button>').join('')}).join('');
+  $('#k-msg').textContent=n&&x===n?'All done'+(cur===t?' for today.':'.'):'';
+  // last 7 finished days, counted only from the first day the tab was used
+  const f=kFirst(),days=[7,6,5,4,3,2,1].map(i=>ymd(addD(pd(t),-i))),live=days.filter(k=>f&&k>=f);
+  if(!live.length){$('#k-hist').innerHTML='<p class="note" style="margin:0">Shows which habits you skip, once you have a few days ticked.</p>'}
+  else{const rows=h.map(i=>({i,hit:live.filter(k=>kDone(k)[i.id]).length})).sort((a,b)=>a.hit-b.hit);
+    $('#k-hist').innerHTML=rows.map(r=>'<div class="k-h"><span>'+esc(r.i.n)+(r.i.s==='any'?'':' <small style="color:var(--mute)">'+KSLOT[r.i.s].toLowerCase()+'</small>')+'</span>'+days.map(k=>'<i class="'+(!f||k<f?'na':kDone(k)[r.i.id]?'on':'')+'"></i>').join('')+'<b>'+r.hit+'/'+live.length+'</b></div>').join('')}
+  if(!$('#k-edit').open||!kDraft)kDraft=null;
+  renderNudge();
+}
+// Shown under the tabs while the app is open; the app cannot send notifications.
+function renderNudge(){
+  const b=$('#k-nudge'),hr=new Date().getHours(),t=kToday(),d=kDone(t),h=kHabits();
+  const s=hr>=21||hr<5?['pm','any']:hr>=5&&hr<17?['am']:[];
+  const left=h.filter(i=>s.includes(i.s)&&!d[i.id]),onCare=$('#t-care')&&!$('#t-care').hidden;
+  b.hidden=!left.length||onCare;
+  if(left.length)b.innerHTML='<b>'+(s[0]==='am'?'Morning':'Night')+' routine</b><span>'+esc(left.map(i=>i.n).join(', '))+'</span>';
+}
+$('#k-nudge').onclick=()=>document.querySelector('[data-tab="care"]').click();
+$('#k-groups').onclick=e=>{const b=e.target.closest('[data-h]');if(b)kToggle(kSel||kToday(),b.dataset.h)};
+$('#k-week').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=b.dataset.k;kSel=k===kToday()?null:k;renderCare()};
+function kEditor(){
+  kDraft=kDraft||kHabits().map(i=>({...i}));
+  $('#k-rows').innerHTML=kDraft.map((i,n)=>'<div class="k-ed"><input aria-label="Habit name" data-n="'+n+'" value="'+esc(i.n)+'" maxlength="40"><select aria-label="When" data-s="'+n+'">'+Object.entries(KSLOT).map(([v,l])=>'<option value="'+v+'"'+(i.s===v?' selected':'')+'>'+l+'</option>').join('')+'</select><button type="button" class="del" data-x="'+n+'" aria-label="Remove '+esc(i.n||'habit')+'">×</button></div>').join('');
+}
+$('#k-edit').addEventListener('toggle',()=>{if($('#k-edit').open){kDraft=null;kEditor();$('#k-emsg').textContent=''}});
+$('#k-rows').addEventListener('input',e=>{const t=e.target;if(t.dataset.n)kDraft[+t.dataset.n].n=t.value;if(t.dataset.s)kDraft[+t.dataset.s].s=t.value});
+$('#k-rows').addEventListener('change',e=>{const t=e.target;if(t.dataset.s)kDraft[+t.dataset.s].s=t.value});
+$('#k-rows').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;kDraft.splice(+b.dataset.x,1);kEditor()});
+$('#k-add').onclick=()=>{kDraft.push({id:'h'+uid(),n:'',s:'pm'});kEditor();const l=$('#k-rows').querySelectorAll('input');l[l.length-1].focus()};
+$('#k-undo').onclick=()=>{kDraft=null;$('#k-edit').open=false};
+$('#k-save').onclick=()=>{
+  const l=kDraft.map(i=>({id:i.id,n:i.n.trim(),s:i.s})).filter(i=>i.n);
+  if(!l.length){$('#k-emsg').textContent='Keep at least one habit.';return}
+  put('care-routine',{kind:'carecfg',habits:l,date:today(),ts:docs.get('care-routine')?.ts||Date.now()});
+  kDraft=null;$('#k-edit').open=false;toast('Routine saved',null);
+};
+setInterval(renderNudge,60000);document.addEventListener('visibilitychange',renderNudge);
+
 // ---------- tabs, toast, render ----------
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x===b));
-  for(const t of['cash','study','gym','work','out'])$('#t-'+t).hidden=t!==b.dataset.tab;
+  for(const t of['cash','study','gym','care','work','out'])$('#t-'+t).hidden=t!==b.dataset.tab;
+  renderNudge();
   try{localStorage.setItem('fl_tab',b.dataset.tab)}catch(e){}
 });
 let tt;function toast(m,undo){$('#toast-t').textContent=m;const u=$('#toast-u');u.style.display=undo?'':'none';u.onclick=()=>{undo&&undo();$('#toast').style.display='none'};$('#toast').style.display='flex';clearTimeout(tt);tt=setTimeout(()=>$('#toast').style.display='none',undo?6000:2200)}
-function renderAll(){$('#today').textContent=nice(today());renderCash();renderWork();renderStudy();renderGym();renderOut();closePreview();syncLabel()}
+function renderAll(){$('#today').textContent=nice(today());renderCash();renderWork();renderStudy();renderGym();renderCare();renderOut();closePreview();syncLabel()}
 loadDay(today());
 try{const t=localStorage.getItem('fl_tab');if(t)document.querySelector('[data-tab="'+t+'"]')?.click()}catch(e){}
 renderAll();tickStudy();
